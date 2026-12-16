@@ -8,8 +8,8 @@
 **Mục đích:** Đăng ký đề tài, phê duyệt chính thức  
 **Nội dung:**
 - Giới thiệu đề tài
-- Mục tiêu (3 mục tiêu chính)
-- Nội dung nghiên cứu (ND1-ND3)
+- Mục tiêu (4 mục tiêu: benchmark so sánh + đề xuất cải tiến)
+- Nội dung nghiên cứu (ND1-ND4)
 - Phương pháp thực hiện
 - Kết quả dự kiến
 - Kế hoạch 6 tháng (T1-T6) - tổng quan
@@ -72,10 +72,11 @@ Risk: Low/Medium/High
 
 **So với kế hoạch chi tiết:**
 - Có URLs và links cụ thể (papers, repos, datasets)
-- Có code mẫu chạy được
+- Có code mẫu chạy được (Python, bash scripts)
 - Có acceptance criteria chi tiết
 - Có error handling instructions
 - Có verification steps
+- **Bao gồm implementation chi tiết cho LogRAG-TG (ND4):** template co-occurrence matrix, filtering logic, ablation study code
 
 ---
 
@@ -132,9 +133,11 @@ Khi cập nhật, đảm bảo:
 
 - [ ] **RQ1-RQ4** giống nhau trong cả 3 files
 - [ ] **Deliverables T1-T6** khớp giữa đề cương và 2 kế hoạch
-- [ ] **Nội dung ND1-ND3** được map chính xác
+- [ ] **Nội dung ND1-ND4** được map chính xác (đã thêm ND4: Đề xuất cải tiến LogRAG-TG)
 - [ ] **Thời gian 6 tháng** nhất quán
 - [ ] **3 phương pháp + 2 datasets** không đổi
+- [ ] **LLM configs** nhất quán (Mistral-7B-Instruct-v0.2 + GPT-4o-mini)
+- [ ] **Hardware specs** nhất quán (Kaggle 2× Tesla T4)
 
 ---
 
@@ -219,5 +222,5 @@ ls -la literature/ data/ thesis/chapters/
 
 ---
 
-**Lần cập nhật cuối:** 2026-11-17  
-**Trạng thái:** Đề cương approved ✓ | Kế hoạch chi tiết ready ✓ | Agent-executable WIP (70% done - Month 1-2 complete)
+**Lần cập nhật cuối:** 2026-12-16  
+**Trạng thái:** Đề cương approved ✓ (với ND4: LogRAG-TG) | Kế hoạch chi tiết updated ✓ | Agent-executable updated ✓

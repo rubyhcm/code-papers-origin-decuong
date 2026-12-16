@@ -35,10 +35,10 @@ gantt
 ```
 
 **Kế hoạch chi tiết thực hiện đề cương:**
-- 3 phương pháp đại diện (LightAD, LogFormer, LogRAG với Mistral-7B-Instruct-v0.2 4-bit quantized)
+- 3 phương pháp đại diện (LightAD, LogFormer, LogRAG với Mistral-7B-Instruct-v0.2 và GPT-4o-mini)
 - 2 datasets chuẩn (HDFS_v1, BGL)
 - 4 Research Questions (RQ1-RQ4)
-- Phần cứng: GPU NVIDIA RTX 3090 (24GB), CPU Ryzen 9 5950X, RAM 64GB
+- Phần cứng: Kaggle Notebooks (2× NVIDIA Tesla T4, 4-core CPU, 29GB RAM, 20GB disk, 12h session)
 - Xử lý bất định: 5 seeds (42-46), Mann-Whitney U test
 - 6 tháng thực hiện (01/2027 - 06/2027)
 
@@ -99,8 +99,8 @@ _Tương ứng với T2 trong đề cương: ND2 — Phát hiện bất thườn
 |---|---|---|
 | 2.6 | Tạo virtual environment chung (Python 3.10, Ubuntu 22.04) | env config |
 | 2.7 | Cài đặt dependencies: PyTorch 2.1, transformers 4.36, scikit-learn 1.4, bitsandbytes | `requirements.txt` |
-| 2.8 | Thiết lập GPU environment (NVIDIA RTX 3090 24GB, CUDA 12.1, cuDNN) | GPU ready |
-| 2.9 | Setup Mistral-7B-Instruct-v0.2 (4-bit quantized, ~4.5GB VRAM, local deployment) | LLM ready |
+| 2.8 | Thiết lập Kaggle Notebooks (2× Tesla T4, Python 3.10, PyTorch 2.1, CUDA 11.8) | Kaggle environment ready |
+| 2.9 | Setup Mistral-7B-Instruct-v0.2 (4-bit quantized, ~4.5GB VRAM) + OpenAI API key (GPT-4o-mini) | LLM ready |
 | 2.10 | Test môi trường với dummy runs (5 seeds: 42-46) | Verification report |
 
 ### Tuần 4: Viết Chương 3 (bản nháp)
@@ -197,40 +197,51 @@ _Tương ứng với T4 trong đề cương: ND3 (b) — Benchmark hiệu quả 
 
 ---
 
-## GIAI ĐOẠN 5: PHÂN TÍCH SÂU (RQ4) (Tháng 5)
+## GIAI ĐOẠN 5: PHÂN TÍCH SÂU (RQ4) VÀ ĐỀ XUẤT CẢI TIẾN (Tháng 5)
 
-_Tương ứng với T5 trong đề cương: ND3 (c) — Phân tích lỗi và khả năng giải thích_
+_Tương ứng với T5 trong đề cương: ND3 (c) — Phân tích lỗi và khả năng giải thích + ND4 — Đề xuất cải tiến LogRAG-TG_
 
-### Tuần 1-2: RQ4 (a) — Phân tích lỗi có cấu trúc
+### Tuần 1-2: Thiết kế, cài đặt và thử nghiệm LogRAG-TG
 
 | # | Task | Output |
 |---|---|---|
-| 5.1 | Trích xuất 50-100 FP + 50-100 FN từ mỗi phương pháp × dataset | FP/FN samples (3×2 = 6 sets) |
-| 5.2 | Phân loại thủ công theo taxonomy: unseen template, chuỗi ngắn, nhiễu, class imbalance, parsing errors | Error classification |
-| 5.3 | Tổng hợp tỷ lệ từng nhóm lỗi | Error distribution table |
-| 5.4 | Viết case study minh họa (2-3 ví dụ cụ thể cho mỗi phương pháp) | Case studies |
+| 5.1 | Phân tích điểm yếu LogRAG từ kết quả benchmark (retrieval noise, API cost) | Analysis report |
+| 5.2 | Thiết kế template co-occurrence matrix từ training data | Co-occurrence matrix (scipy.sparse) |
+| 5.3 | Cài đặt template-aware filtering cho LogRAG pipeline | Modified LogRAG code |
+| 5.4 | Chạy thử nghiệm LogRAG-TG trên HDFS_v1 và BGL với 2 LLM (Mistral, GPT-4o-mini) | Experiment results |
+| 5.5 | Đo metrics: F1, precision@K, latency, API cost | Metrics table |
+| 5.6 | Ablation study: pure semantic vs. pure template vs. hybrid | Ablation results |
+| 5.7 | Statistical test (Mann-Whitney U) cho F1 difference | Statistical significance |
+
+### Tuần 2.5-3: RQ4 (a) — Phân tích lỗi có cấu trúc
+
+| # | Task | Output |
+|---|---|---|
+| 5.8 | Trích xuất 50-100 FP + 50-100 FN từ mỗi phương pháp × dataset | FP/FN samples (3×2 = 6 sets) |
+| 5.9 | Phân loại thủ công theo taxonomy: unseen template, chuỗi ngắn, nhiễu, class imbalance, parsing errors | Error classification |
+| 5.10 | Tổng hợp tỷ lệ từng nhóm lỗi | Error distribution table |
+| 5.11 | Viết case study minh họa (2-3 ví dụ cụ thể cho mỗi phương pháp) | Case studies |
 
 ### Tuần 3: RQ4 (b) — Khả năng giải thích
 
 | # | Task | Output |
 |---|---|---|
-| 5.5 | **LightAD:** Thu thập feature importance (SLFN/DT), nearest neighbor analysis (KNN) | Explainability examples |
-| 5.6 | **LogFormer:** Visualization attention weights | Attention maps |
-| 5.7 | **LogRAG:** Thu thập LLM reasoning output | LLM reasoning examples |
-| 5.8 | So sánh chất lượng giải thích: **actionability, clarity, correctness** | Explainability comparison |
-| 5.9 | Đánh giá mức độ hỗ trợ kỹ sư vận hành từ các cơ chế giải thích | Support analysis |
+| 5.12 | **LightAD:** Thu thập feature importance (SLFN/DT), nearest neighbor analysis (KNN) | Explainability examples |
+| 5.13 | **LogFormer:** Visualization attention weights | Attention maps |
+| 5.14 | **LogRAG:** Thu thập LLM reasoning output | LLM reasoning examples |
+| 5.15 | So sánh chất lượng giải thích: **actionability, clarity, correctness** | Explainability comparison |
 
 ### Tuần 4: Kiểm tra độ tin cậy + viết Chương 4-5
 
 | # | Task | Output |
 |---|---|---|
-| 5.10 | Kiểm tra statistical significance (Wilcoxon / paired t-test nếu applicable) | Statistical tests |
-| 5.11 | Xây dựng cẩm nang khuyến nghị triển khai (cây quyết định) | Decision tree / Guidelines |
-| 5.12 | Viết Chương 4 (Kết quả thực nghiệm) bản nháp | ~15-20 trang |
-| 5.13 | Viết Chương 5 (Thảo luận) bản nháp | ~10-15 trang |
-| 5.14 | Trình người hướng dẫn duyệt Chương 4-5 | Feedback → điều chỉnh |
+| 5.16 | Kiểm tra statistical significance (Wilcoxon / paired t-test nếu applicable) | Statistical tests |
+| 5.17 | Xây dựng cẩm nang khuyến nghị triển khai (cây quyết định) | Decision tree / Guidelines |
+| 5.18 | Viết Chương 4 (Kết quả thực nghiệm) bản nháp | ~15-20 trang |
+| 5.19 | Viết Chương 5 (Thảo luận) bản nháp | ~10-15 trang |
+| 5.20 | Trình người hướng dẫn duyệt Chương 4-5 | Feedback → điều chỉnh |
 
-> **Deliverable (T5):** RQ4 phân loại lỗi FP/FN có cấu trúc (50–100 mẫu); So sánh khả năng giải thích; Case study; Cây quyết định khuyến nghị; Bản nháp Chương 4–5
+> **Deliverable (T5):** LogRAG-TG proof-of-concept với kết quả thử nghiệm (F1, latency, cost comparison) và ablation study; RQ4 phân loại lỗi FP/FN có cấu trúc (50–100 mẫu); So sánh khả năng giải thích; Case study; Cây quyết định khuyến nghị; Bản nháp Chương 4–5
 
 ---
 
@@ -296,7 +307,7 @@ Theo đề cương T1-T6:
 - [ ] **Tháng 2 (T2):** Bảng taxonomy anomaly detection; Khung khái niệm hoàn chỉnh; Môi trường thực nghiệm sẵn sàng (GPU RTX 3090, Mistral-7B 4-bit); Bản nháp Chương 3
 - [ ] **Tháng 3 (T3):** Unified splits (hdfs_split.npz, bgl_split.npz); 3 baselines + Mistral-7B 4-bit; Tối ưu riêng preprocessing; RAG KB (train+val) + metadata; 6×5 seeds chạy thông; Reproduction Report + Ablation study
 - [ ] **Tháng 4 (T4):** Bảng benchmark RQ1 (P/R/F1/PR-AUC/FPR, mean±std); RQ2 chi phí (độ trễ 95th, RAM/VRAM); Kiểm định Mann-Whitney U; Efficiency ratio; Biểu đồ Pareto trade-off
-- [ ] **Tháng 5 (T5):** RQ4 phân loại lỗi FP/FN có cấu trúc; So sánh khả năng giải thích; Case study; Cây quyết định khuyến nghị; Bản nháp Chương 4-5
+- [ ] **Tháng 5 (T5):** LogRAG-TG thiết kế + cài đặt + thử nghiệm (F1, latency, cost); RQ4 phân loại lỗi FP/FN có cấu trúc; So sánh khả năng giải thích; Case study; Cây quyết định khuyến nghị; Bản nháp Chương 4-5
 - [ ] **Tháng 6 (T6):** Luận văn hoàn chỉnh; Repository mã nguồn mở (reproducibility package); Slide và báo cáo bảo vệ
 
 ---
@@ -309,7 +320,7 @@ Theo đề cương T1-T6:
 | **T2** | **ND2:** Phát hiện bất thường + Môi trường | Giai đoạn 2 (4 tuần) | Taxonomy; Môi trường; Chương 3 nháp |
 | **T3** | **ND3 (a):** Tái lập baselines + Mở rộng | Giai đoạn 3 (4 tuần) | 3×2 cấu hình; Reproduction Report |
 | **T4** | **ND3 (b):** Benchmark RQ1, RQ2, RQ3 | Giai đoạn 4 (4 tuần) | Bảng benchmark; Biểu đồ trade-off |
-| **T5** | **ND3 (c):** Phân tích lỗi RQ4 | Giai đoạn 5 (4 tuần) | Phân tích FP/FN; Explainability; Chương 4-5 |
+| **T5** | **ND3 (c):** Phân tích lỗi RQ4 + **ND4:** LogRAG-TG | Giai đoạn 5 (4 tuần) | LogRAG-TG PoC; Phân tích FP/FN; Explainability; Chương 4-5 |
 | **T6** | Hoàn thiện toàn văn | Giai đoạn 6 (4 tuần) | Luận văn; Repository; Slide bảo vệ |
 
 **Research Questions (theo đề cương):**

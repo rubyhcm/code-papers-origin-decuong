@@ -10,8 +10,10 @@
 ### Research Context
 - **Đề tài:** Đánh giá thực nghiệm các phương pháp phát hiện bất thường dựa trên log
 - **3 Phương pháp:** LightAD (ML cổ điển), LogFormer (Transformer), LogRAG (LLM+RAG)
-- **2 Datasets:** HDFS_v3, BGL từ LogHub
+- **2 Datasets:** HDFS_v1, BGL từ LogHub
 - **4 RQ:** Hiệu quả (RQ1), Chi phí (RQ2), Trade-off (RQ3), Explainability (RQ4)
+- **LLMs:** Mistral-7B-Instruct-v0.2 (local, 4-bit), GPT-4o-mini (OpenAI API)
+- **Hardware:** Kaggle Notebooks (2× Tesla T4, 29GB RAM)
 - **Timeline:** 6 tháng (01/2027 - 06/2027)
 
 ### Key Papers (với DOI/URLs)
@@ -2643,13 +2645,354 @@ if __name__ == '__main__':
 
 ---
 
-## GIAI ĐOẠN 5: PHÂN TÍCH SÂU (RQ4) (Tháng 5)
+## GIAI ĐOẠN 5: ĐỀ XUẤT CẢI TIẾN VÀ PHÂN TÍCH SÂU (Tháng 5)
 
-_Tương ứng với T5 trong đề cương_
+_Tương ứng với T5 trong đề cương: ND4 — Đề xuất cải tiến LogRAG-TG + ND3(c) — Phân tích lỗi RQ4_
 
 ---
 
-### 📋 TASK 5.1-5.4: RQ4(a) — Phân tích lỗi có cấu trúc
+### 📋 TASK 5.1: Phân tích điểm yếu LogRAG từ kết quả benchmark
+
+**Input:**
+- LogRAG benchmark results from month 4
+- Retrieval logs (cosine similarities, retrieved samples metadata)
+- API cost logs (token counts, latency)
+
+**Actions:**
+
+```python
+# scripts/analyze_lograg_weaknesses.py
+"""
+Analyze LogRAG retrieval quality and identify issues
+"""
+import pandas as pd
+import json
+import numpy as np
+
+def analyze_retrieval_quality(retrieval_log_file, test_labels_file):
+    """Analyze retrieval precision and noise"""
+    retrieval_df = pd.read_json(retrieval_log_file, lines=True)
+    labels_df = pd.read_csv(test_labels_file)
+    
+    # Merge with ground truth
+    merged = retrieval_df.merge(labels_df, on='sample_id')
+    
+    # Calculate retrieval precision@K
+    def calc_precision_at_k(row, k=5):
+        retrieved_labels = row['retrieved_labels'][:k]
+        query_label = row['label']
+        # Precision: % of retrieved samples with same label
+        return sum(1 for l in retrieved_labels if l == query_label) / k
+    
+    merged['precision@5'] = merged.apply(lambda row: calc_precision_at_k(row, 5), axis=1)
+    
+    # Analyze template diversity in retrieved samples
+    merged['template_diversity'] = merged['retrieved_templates'].apply(
+        lambda templates: len(set(templates)) / len(templates)
+    )
+    
+    # Identify high-noise cases (low precision + high diversity)
+    noise_threshold = 0.3
+    merged['high_noise'] = (merged['precision@5'] < noise_threshold) & (merged['template_diversity'] > 0.7)
+    
+    print(f"Retrieval Precision@5: {merged['precision@5'].mean():.3f} ± {merged['precision@5'].std():.3f}")
+    print(f"High-noise retrieval cases: {merged['high_noise'].sum()} / {len(merged)} ({100*merged['high_noise'].mean():.1f}%)")
+    
+    return merged
+
+# Run analysis
+for dataset in ['hdfs_v1', 'bgl']:
+    print(f"\n=== Analyzing LogRAG on {dataset.upper()} ===")
+    results = analyze_retrieval_quality(
+        f'results/benchmark/lograg/{dataset}_retrieval_log.jsonl',
+        f'data/splits/{dataset}_test.csv'
+    )
+    results.to_csv(f'analysis/lograg_retrieval_analysis_{dataset}.csv', index=False)
+```
+
+**Output:**
+- `analysis/lograg_retrieval_analysis_hdfs_v1.csv`
+- `analysis/lograg_retrieval_analysis_bgl.csv`
+- Analysis report: retrieval precision@5, high-noise rate, template diversity stats
+
+**Acceptance Criteria:**
+- [ ] Retrieval precision@5 calculated for all test samples
+- [ ] High-noise cases identified (expected: 20-40%)
+- [ ] Root cause documented (pure semantic similarity → unrelated templates)
+
+**Estimated Time:** 2-3 hours
+
+---
+
+### 📋 TASK 5.2: Thiết kế template co-occurrence matrix
+
+**Input:**
+- Parsed training data with template IDs
+- Session/block grouping from training set
+
+**Actions:**
+
+```python
+# scripts/build_template_cooccurrence.py
+"""
+Build template co-occurrence matrix from training data
+"""
+import pandas as pd
+import numpy as np
+from scipy.sparse import csr_matrix, save_npz
+from collections import defaultdict
+
+def build_cooccurrence_matrix(train_data_file, output_file):
+    """
+    Build sparse co-occurrence matrix:
+    M[i,j] = number of sessions/blocks where template i and j appear together
+    """
+    # Load training data
+    train_df = pd.read_csv(train_data_file)
+    
+    # Group by session/block
+    grouped = train_df.groupby('block_id' if 'block_id' in train_df.columns else 'session_id')
+    
+    # Get unique template IDs
+    all_templates = sorted(train_df['template_id'].unique())
+    template_to_idx = {t: i for i, t in enumerate(all_templates)}
+    n_templates = len(all_templates)
+    
+    # Build co-occurrence counts
+    cooccur_counts = defaultdict(int)
+    
+    for block_id, group in grouped:
+        templates_in_block = set(group['template_id'].unique())
+        # Count co-occurrences
+        for t1 in templates_in_block:
+            for t2 in templates_in_block:
+                if t1 <= t2:  # Avoid double-counting
+                    idx1, idx2 = template_to_idx[t1], template_to_idx[t2]
+                    cooccur_counts[(idx1, idx2)] += 1
+    
+    # Build sparse matrix
+    row_indices = []
+    col_indices = []
+    data = []
+    
+    for (i, j), count in cooccur_counts.items():
+        row_indices.extend([i, j])
+        col_indices.extend([j, i])
+        data.extend([count, count])
+    
+    cooccur_matrix = csr_matrix((data, (row_indices, col_indices)), shape=(n_templates, n_templates))
+    
+    # Save
+    save_npz(output_file, cooccur_matrix)
+    
+    # Save template mapping
+    import json
+    with open(output_file.replace('.npz', '_mapping.json'), 'w') as f:
+        json.dump({'template_to_idx': template_to_idx, 'idx_to_template': all_templates}, f, indent=2)
+    
+    print(f"Co-occurrence matrix: {n_templates}×{n_templates}, {cooccur_matrix.nnz} non-zero entries")
+    return cooccur_matrix, template_to_idx
+
+# Build for each dataset
+for dataset in ['hdfs_v1', 'bgl']:
+    print(f"\n=== Building co-occurrence matrix for {dataset.upper()} ===")
+    matrix, mapping = build_cooccurrence_matrix(
+        f'data/splits/{dataset}_train.csv',
+        f'models/lograg_tg/{dataset}_cooccurrence.npz'
+    )
+```
+
+**Output:**
+- `models/lograg_tg/hdfs_v1_cooccurrence.npz`
+- `models/lograg_tg/hdfs_v1_cooccurrence_mapping.json`
+- `models/lograg_tg/bgl_cooccurrence.npz`
+- `models/lograg_tg/bgl_cooccurrence_mapping.json`
+
+**Acceptance Criteria:**
+- [ ] Sparse matrix built successfully (scipy.sparse.csr_matrix)
+- [ ] Matrix is symmetric
+- [ ] Non-zero entries are reasonable (10-30% of total entries)
+- [ ] Template mapping saved for reference
+
+**Estimated Time:** 3-4 hours
+
+---
+
+### 📋 TASK 5.3: Cài đặt template-aware filtering cho LogRAG
+
+**Input:**
+- LogRAG source code
+- Co-occurrence matrices from TASK 5.2
+- Drain parser
+
+**Actions:**
+
+```python
+# lograg_tg/template_filter.py
+"""
+Template-Guided Retrieval for LogRAG
+"""
+import numpy as np
+from scipy.sparse import load_npz
+import json
+
+class TemplateGuidedRetrieval:
+    def __init__(self, cooccurrence_matrix_file, template_mapping_file, top_k_templates=50):
+        """
+        Initialize template-guided retrieval
+        
+        Args:
+            cooccurrence_matrix_file: path to .npz file
+            template_mapping_file: path to mapping JSON
+            top_k_templates: number of co-occurring templates to keep
+        """
+        self.cooccur_matrix = load_npz(cooccurrence_matrix_file)
+        
+        with open(template_mapping_file) as f:
+            mapping = json.load(f)
+            self.template_to_idx = mapping['template_to_idx']
+            self.idx_to_template = mapping['idx_to_template']
+        
+        self.top_k_templates = top_k_templates
+    
+    def get_relevant_templates(self, query_template_id):
+        """
+        Get templates that co-occur with query template
+        
+        Returns:
+            set of template IDs that are relevant
+        """
+        if query_template_id not in self.template_to_idx:
+            # Unseen template → allow all (fallback to pure semantic)
+            return None
+        
+        idx = self.template_to_idx[query_template_id]
+        
+        # Get co-occurrence scores
+        cooccur_scores = self.cooccur_matrix[idx].toarray().flatten()
+        
+        # Get top-K co-occurring templates
+        top_indices = np.argsort(cooccur_scores)[-self.top_k_templates:]
+        relevant_template_ids = {self.idx_to_template[i] for i in top_indices if cooccur_scores[i] > 0}
+        
+        # Always include the query template itself
+        relevant_template_ids.add(query_template_id)
+        
+        return relevant_template_ids
+    
+    def filter_candidates(self, query_template_id, candidate_pool, candidate_templates):
+        """
+        Filter candidate pool by template relevance
+        
+        Args:
+            query_template_id: template ID of query log
+            candidate_pool: list of candidate samples
+            candidate_templates: list of template IDs for each candidate
+        
+        Returns:
+            filtered_candidates: subset of candidate_pool
+            filtered_indices: indices of kept candidates
+        """
+        relevant_templates = self.get_relevant_templates(query_template_id)
+        
+        if relevant_templates is None:
+            # Fallback: keep all candidates
+            return candidate_pool, list(range(len(candidate_pool)))
+        
+        # Filter
+        filtered_indices = [
+            i for i, template_id in enumerate(candidate_templates)
+            if template_id in relevant_templates
+        ]
+        filtered_candidates = [candidate_pool[i] for i in filtered_indices]
+        
+        return filtered_candidates, filtered_indices
+
+# Integrate into LogRAG pipeline
+# Modify lograg/retrieval.py to use TemplateGuidedRetrieval before FAISS search
+```
+
+**Output:**
+- `lograg_tg/template_filter.py` (new module)
+- Modified `lograg/retrieval.py` (integrate template filtering)
+
+**Acceptance Criteria:**
+- [ ] TemplateGuidedRetrieval class implemented
+- [ ] get_relevant_templates() returns top-K co-occurring templates
+- [ ] filter_candidates() reduces search space by 60-80%
+- [ ] Fallback to pure semantic for unseen templates
+- [ ] Unit tests pass
+
+**Estimated Time:** 4-6 hours
+
+---
+
+### 📋 TASK 5.4-5.7: Chạy thử nghiệm LogRAG-TG và so sánh với LogRAG gốc
+
+**Input:**
+- LogRAG-TG implementation
+- Full HDFS_v1 and BGL datasets
+- 2 LLM backends (Mistral-7B-Instruct-v0.2, GPT-4o-mini)
+
+**Actions:**
+
+```bash
+# Run LogRAG-TG experiments
+for dataset in hdfs_v1 bgl; do
+  for llm in mistral gpt4o-mini; do
+    echo "Running LogRAG-TG on $dataset with $llm"
+    python scripts/run_lograg_tg.py \
+      --dataset $dataset \
+      --llm $llm \
+      --config configs/lograg_tg_${dataset}.yaml \
+      --output results/lograg_tg/${dataset}_${llm}.json \
+      --log_metrics \
+      --seed 42
+  done
+done
+
+# Compare with LogRAG baseline
+python scripts/compare_lograg_variants.py \
+  --baseline_dir results/benchmark/lograg \
+  --variant_dir results/lograg_tg \
+  --output analysis/lograg_comparison.csv
+
+# Ablation study
+python scripts/ablation_lograg.py \
+  --variants pure_semantic,pure_template,hybrid \
+  --datasets hdfs_v1,bgl \
+  --output analysis/lograg_ablation.csv
+```
+
+**Metrics to collect:**
+1. F1-score (compare with baseline)
+2. Retrieval precision@K
+3. Latency (retrieval + LLM, mean±std over 5 runs)
+4. API cost (token count, USD)
+5. Search space reduction (%)
+
+**Output:**
+- `results/lograg_tg/hdfs_v1_mistral.json`
+- `results/lograg_tg/hdfs_v1_gpt4o-mini.json`
+- `results/lograg_tg/bgl_mistral.json`
+- `results/lograg_tg/bgl_gpt4o-mini.json`
+- `analysis/lograg_comparison.csv`
+- `analysis/lograg_ablation.csv`
+- `analysis/lograg_tg_statistical_test.txt` (Mann-Whitney U results)
+
+**Acceptance Criteria:**
+- [ ] All 4 experiments completed (2 datasets × 2 LLMs)
+- [ ] F1-score improvement: +2-4% over baseline
+- [ ] Retrieval latency reduction: 20-30%
+- [ ] API cost reduction: 15-25%
+- [ ] Ablation study shows hybrid > pure variants
+- [ ] Statistical significance confirmed (p < 0.05)
+
+**Estimated Time:** 8-12 hours (including experiment runtime)
+
+---
+
+### 📋 TASK 5.8-5.11: RQ4(a) — Phân tích lỗi có cấu trúc
 
 **Input:**
 - Predictions from benchmark (month 4)

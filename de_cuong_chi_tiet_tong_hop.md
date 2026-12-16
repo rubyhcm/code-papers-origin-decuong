@@ -59,17 +59,16 @@ Mỗi phương pháp thường được công bố với bộ dữ liệu, giao 
 **Mục tiêu cụ thể:**
 
 1. **Hệ thống hóa kiến thức nền tảng:** Làm rõ bản chất, cấu trúc và thách thức của dữ liệu log; tổng hợp pipeline phân tích log (parsing, biểu diễn, nhóm phiên); xác lập khung khái niệm phát hiện bất thường trên log.
-2. **Tái lập và chuẩn hóa:** Tái lập thành công mã nguồn của ba phương pháp (LightAD — ML cổ điển, LogFormer — Transformer, LogRAG — LLM+RAG) trong môi trường chung; xây dựng pipeline tiền xử lý và đánh giá thống nhất cho HDFS_v3 và BGL.
-3. **Đánh giá đa chiều:** Đo lường và so sánh hiệu quả phát hiện (P/R/F1/PR-AUC) và chi phí tính toán (thời gian huấn luyện, độ trễ suy luận, bộ nhớ).
-4. **Phân tích chuyên sâu:** Phân tích độ ổn định giữa HDFS_v3 (fault injection) và BGL (lỗi tự nhiên); phân tích lỗi có cấu trúc (FP/FN); đánh giá khả năng giải thích.
-5. **Khuyến nghị thực tiễn:** Rút ra cẩm nang lựa chọn phương pháp theo điều kiện triển khai (tài nguyên, độ trễ, khả năng giải thích).
+2. **Tái lập và chuẩn hóa:** Tái lập thành công mã nguồn của ba phương pháp (LightAD — ML cổ điển, LogFormer — Transformer, LogRAG — LLM+RAG) trong môi trường chung; xây dựng pipeline tiền xử lý và đánh giá thống nhất cho HDFS_v1 và BGL.
+3. **Đánh giá đa chiều:** Đo lường và so sánh hiệu quả phát hiện (P/R/F1/PR-AUC) và chi phí tính toán (thời gian huấn luyện, độ trễ suy luận, bộ nhớ); phân tích độ ổn định, lỗi và khả năng giải thích.
+4. **Đề xuất và thử nghiệm cải tiến trên LogRAG:** Dựa trên phân tích điểm yếu của LogRAG từ kết quả benchmark, đề xuất cải tiến để tăng hiệu quả retrieval và giảm chi phí API; thực hiện thử nghiệm để đánh giá tính khả thi và so sánh với phương pháp gốc.
 
 ### 1.5. Câu hỏi nghiên cứu (Research Questions)
 
 | RQ | Nội dung | Mục đích |
 |---|---|---|
-| **RQ1** | Ba phương pháp đạt Precision, Recall, F1, PR-AUC như thế nào trên HDFS_v3 và BGL khi đánh giá theo cùng một giao thức? | Xác lập baseline so sánh công bằng |
-| **RQ2** | Thứ hạng và hiệu quả có thay đổi giữa HDFS_v3 (fault injection) và BGL (lỗi tự nhiên)? Phương pháp nào ổn định nhất? | Đánh giá khả năng tổng quát hóa và ổn định |
+| **RQ1** | Ba phương pháp đạt Precision, Recall, F1, PR-AUC như thế nào trên HDFS_v1 và BGL khi đánh giá theo cùng một giao thức? | Xác lập baseline so sánh công bằng |
+| **RQ2** | Thứ hạng và hiệu quả có thay đổi giữa HDFS_v1 (fault injection) và BGL (lỗi tự nhiên)? Phương pháp nào ổn định nhất? | Đánh giá khả năng tổng quát hóa và ổn định |
 | **RQ3** | Đánh đổi giữa độ chính xác và chi phí tính toán (thời gian huấn luyện, độ trễ suy luận, bộ nhớ) như thế nào? | So sánh ML nhẹ vs. Transformer vs. LLM+RAG |
 | **RQ4** | Kiểu trường hợp nào thường bị bỏ sót (FN) hoặc gây cảnh báo sai (FP)? Phương pháp nào hỗ trợ giải thích quyết định tốt nhất? | Hiểu cơ chế thất bại, đánh giá khả năng giải thích |
 
@@ -153,12 +152,12 @@ Raw Logs → Log Parsing → Log Grouping → Feature Extraction → Anomaly Det
 
 - **Kiến trúc:** 2-phase pipeline:
   - Phase 1: DeepSVDD (soft-boundary, MLP network) phát hiện anomaly sơ bộ bằng log token embeddings
-  - Phase 2: RAG + LLM (GPT-3.5-turbo hoặc Mistral-7B) tái đánh giá các mẫu được phát hiện bằng log template embeddings
+  - Phase 2: RAG + LLM (GPT-4o-mini hoặc Mistral-7B-Instruct-v0.2) tái đánh giá các mẫu được phát hiện bằng log template embeddings
 - **Ý tưởng:** Giảm FP bằng cách dùng LLM + RAG để xác minh lại kết quả; dùng cả log token lẫn log template để giảm ảnh hưởng parsing errors
 - **Tiền xử lý:** Drain parsing → BigLog pretrained encoder → window-based grouping (window_size=200, window_time=1800s)
 - **Dữ liệu hỗ trợ (mã nguồn):** BGL, Spirit (cần mở rộng cho HDFS_v3)
 - **Ưu điểm:** Giảm FP nhờ LLM reasoning; khả năng giải thích tốt nhất (LLM reasoning output bằng ngôn ngữ tự nhiên)
-- **Hạn chế:** Cần API key OpenAI hoặc Mistral-7B local; chi phí tính toán và tài chính cao (latency + API cost); phụ thuộc vào chất lượng LLM
+- **Hạn chế:** Cần API key OpenAI hoặc Mistral-7B-Instruct-v0.2 local; chi phí tính toán và tài chính cao (latency + API cost); phụ thuộc vào chất lượng LLM
 
 ### 2.6. Bộ dữ liệu benchmark: HDFS_v3, BGL
 
@@ -360,13 +359,23 @@ Mỗi baseline được ghi nhận:
 
 | Thành phần | Yêu cầu | Ghi chú |
 |---|---|---|
-| GPU | NVIDIA RTX 3090 hoặc tương đương | Cùng GPU cho mọi phương pháp |
-| RAM | ≥ 32 GB | |
-| Python | 3.8+ | Compatibility tốt cho cả ba phương pháp |
-| PyTorch | 1.13+ | LogFormer dùng nn.MultiheadAttention batch_first; LogRAG cần PyTorch |
+| GPU | 2× NVIDIA Tesla T4 | Kaggle Notebooks (mỗi GPU ~15GB) |
+| CPU | 4-core | Kaggle Notebooks |
+| RAM | 29 GB | Kaggle Notebooks |
+| Disk space | 20 GB (/kaggle/working) | Kaggle Notebooks |
+| Session time | 12 hours | Kaggle limit per session |
+| Python | 3.10 | Kaggle default |
+| PyTorch | 2.1 | Kaggle with CUDA 11.8 |
+| CUDA | 11.8 | Kaggle Docker container |
 | scikit-learn | latest | LightAD |
 | transformers | 4.x | LogRAG, LogFormer |
-| LLM API | OpenAI GPT-3.5-turbo hoặc Mistral-7B local | LogRAG; cần API key hoặc GPU đủ cho Mistral |
+| LLM API | OpenAI GPT-4o-mini hoặc Mistral-7B-Instruct-v0.2 local (4-bit quantized, ~4.5GB VRAM) | LogRAG; cần API key hoặc 1 GPU T4 cho Mistral |
+
+**Lý do chọn Kaggle Notebooks:**
+- Môi trường chuẩn hóa, miễn phí, có GPU
+- Dễ tái lập (public notebooks)
+- Phù hợp cho học viên không có GPU riêng
+- 2× T4 đủ cho tất cả 3 phương pháp
 
 **Lợi ích khi giảm xuống 3 phương pháp:**
 - Không còn xung đột scikit-learn version (SemPCA yêu cầu ≤ 0.24)
@@ -383,6 +392,41 @@ Mỗi baseline được ghi nhận:
 - Cung cấp gói tái lập: mã, cấu hình, script, tài liệu
 - Nêu rõ giới hạn chia sẻ (API key, giấy phép dữ liệu)
 - Báo cáo cả lần chạy thất bại
+
+### 3.12. Đề xuất cải tiến LogRAG-TG (Template-Guided Retrieval)
+
+Dựa trên kết quả benchmark sơ bộ cho thấy LogRAG sử dụng pure semantic similarity trong retrieval gây nhiễu và tăng chi phí API, nghiên cứu đề xuất cải tiến **LogRAG-TG (Template-Guided Retrieval)** kết hợp template information để lọc retrieval candidates trước khi áp dụng semantic search.
+
+**Phân tích điểm yếu LogRAG gốc:**
+- Pure semantic similarity (cosine trên embeddings) → retrieve samples từ bất kỳ template nào có ngữ nghĩa tương tự
+- Gây nhiễu khi templates không liên quan về logic → LLM reasoning kém chính xác và context dài → tăng API cost
+
+**Thiết kế giải pháp LogRAG-TG:**
+1. **Template extraction:** Parse query log bằng Drain (đã có từ pipeline chuẩn) để lấy event template
+2. **Template co-occurrence learning:** Phân tích training set xây dựng co-occurrence matrix (template A xuất hiện cùng template B bao nhiêu lần)
+3. **Template-aware filtering:** Với query có template T_q, chỉ giữ candidates có template trong {T_q} ∪ {co-occurring templates}, giảm search space 60-80%
+4. **Hybrid retrieval:** Áp dụng semantic similarity trên filtered set, lấy top-K
+
+**Cài đặt kỹ thuật:**
+- Thêm preprocessing step vào LogRAG pipeline: query → Drain parse → template lookup → filter FAISS index → semantic retrieval → LLM
+- Dùng scipy.sparse cho co-occurrence matrix, FAISS cho filtered search
+
+**Mục tiêu cải thiện:**
+- F1-score: +2-4%
+- Retrieval latency: -20-30%
+- API cost: -15-25%
+
+**Thử nghiệm:**
+- Dataset: Full HDFS_v1 (575K) và BGL (87K) với unified splits đã có
+- LLM: Mistral-7B-Instruct-v0.2 và GPT-4o-mini
+- **Metrics:** (1) F1-score (so với LogRAG gốc); (2) Retrieval precision@K (% top-K có cùng ground-truth label); (3) Latency (retrieval + LLM inference, 5 runs mean±std); (4) API cost (token count, USD)
+- **Ablation study:** So sánh 3 variants: pure semantic (LogRAG gốc), pure template (chỉ template matching), hybrid (LogRAG-TG đề xuất)
+- **Statistical test:** Mann-Whitney U (α=0.05) cho F1 difference
+
+**Tính khả thi:**
+- Implementation time: 2-3 days (feasible cho T5)
+- Hoàn toàn định lượng, không cần human evaluation
+- Tái sử dụng pipeline và data splits đã có từ benchmark chính
 
 ---
 
@@ -480,6 +524,7 @@ Mỗi baseline được ghi nhận:
 - **AutoML for LogAD:** tự động hóa lựa chọn phương pháp
 - **Đánh giá trên dữ liệu log thương mại thực tế**
 - **Phát hiện sớm (early detection):** đánh giá khả năng phát hiện khi chỉ có một phần chuỗi log
+- **Cải tiến retrieval cho RAG-based LogAD:** Mở rộng LogRAG-TG với các chiến lược filtering khác (graph-based, hybrid semantic-structural), áp dụng cho các LLM backbone mới hơn, và đánh giá trên nhiều dataset hơn
 
 ---
 
